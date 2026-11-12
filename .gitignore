@@ -1,0 +1,7 @@
+compose/db/
+compose/db.env
+compose/site
+compose/secrets/
+compose/.env
+
+docs/

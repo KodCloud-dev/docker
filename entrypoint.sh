@@ -248,6 +248,10 @@ if expr "$1" : "supervisord" 1>/dev/null || [ "${KODBOX_UPDATE:-0}" -eq 1 ]; the
 
     ) 9> /var/www/html/kodbox-init-sync.lock
 
+    if [ -n "${KODBOX_IMAGINARY_URL:-}" ]; then
+        run_as "php /usr/local/bin/configure-imaginary.php"
+    fi
+
     run_path before-starting
 fi
 

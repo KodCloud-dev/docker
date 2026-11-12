@@ -1,27 +1,42 @@
-version: '3.5'
-
 services:
   db:
+    networks:
+      - backend
     image: mariadb:lts
+    secrets:
+      - mysql_root_password
     command: --transaction-isolation=READ-COMMITTED
+    security_opt:
+      - no-new-privileges:true
     restart: always
     volumes:
       - "./db:/var/lib/mysql"       #./db是数据库持久化目录，可以修改
     environment:
-      - MYSQL_ROOT_PASSWORD=
+      - MYSQL_ROOT_PASSWORD_FILE=/run/secrets/mysql_root_password
       - MARIADB_AUTO_UPGRADE=1
       - MARIADB_DISABLE_UPGRADE_BACKUP=1
     env_file:
       - db.env
       
   app:
-    image: kodcloud/kodbox
+    networks:
+      - frontend
+      - backend
+    image: kodbox-local:hardened
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    security_opt:
+      - no-new-privileges:true
     restart: always
     ports:
       - 80:80                       #左边80是使用端口，可以修改
     volumes:
       - "./site:/var/www/html"      #./site是站点目录位置，可以修改
+      - "./nginx/nginx.conf:/etc/nginx/nginx.conf:ro"
     environment:
+      - KODBOX_AUTO_UPDATE=0
+      - KODBOX_IMAGINARY_URL=http://imaginary:9000
       - MYSQL_HOST=db
       - REDIS_HOST=redis
     env_file:
@@ -29,7 +44,40 @@ services:
     depends_on:
       - db
       - redis
+      - imaginary
+
+  imaginary:
+    platform: linux/amd64
+    image: registry.cn-hangzhou.aliyuncs.com/kodcloud/imaginary
+    restart: always
+    networks:
+      - frontend
+    security_opt:
+      - no-new-privileges:true
+    command: >
+      -enable-url-source
+      -concurrency 10
+      -max-allowed-resolution 500
+    deploy:
+      resources:
+        limits:
+          memory: 8g
+          cpus: '4.0'
 
   redis:
+    networks:
+      - backend
     image: redis:alpine
+    security_opt:
+      - no-new-privileges:true
     restart: always
+
+
+secrets:
+  mysql_root_password:
+    file: ./secrets/mysql_root_password
+
+networks:
+  frontend:
+  backend:
+    internal: true

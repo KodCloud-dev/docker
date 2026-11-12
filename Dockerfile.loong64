@@ -73,7 +73,7 @@ RUN set -eux; \
         'pm.max_children = 50' 'pm.start_servers = 10' \
         'pm.min_spare_servers = 10' 'pm.max_spare_servers = 30' \
         'pm.max_requests = 500' 'catch_workers_output = yes' \
-        'clear_env = no' > "$fpm_conf"; \
+        'clear_env = yes' > "$fpm_conf"; \
     printf '%s\n' 'opcache.enable=1' 'opcache.interned_strings_buffer=32' \
         'opcache.max_accelerated_files=10000' 'opcache.memory_consumption=128' \
         'opcache.save_comments=1' 'opcache.revalidate_freq=60' \
@@ -92,6 +92,9 @@ RUN set -eux; \
     sed -i 's/MyISAM/InnoDB/g' /usr/src/kodbox/app/controller/install/data/mysql.sql; \
     rm /tmp/kodbox.zip
 
+COPY conf/php-fpm-security.conf /usr/local/etc/php-fpm.d/zz-security.conf
+COPY conf/php-security.ini /usr/local/etc/php/conf.d/zz-security.ini
+COPY conf/configure-imaginary.php /usr/local/bin/configure-imaginary.php
 COPY entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh
 VOLUME /var/www/html

@@ -1,20 +1,34 @@
 services:
   db:
+    networks:
+      - backend
     image: lcr.loongnix.cn/library/mariadb:13.1.1
+    secrets:
+      - mysql_root_password
     command: --transaction-isolation=READ-COMMITTED
+    security_opt:
+      - no-new-privileges:true
     restart: always
     volumes:
       - "./db:/var/lib/mysql"       # 数据库持久化目录，可以修改
       # - "./etc/mysql/conf.d:/etc/mysql/conf.d"  # 自定义 MySQL 配置
     environment:
-      - MYSQL_ROOT_PASSWORD=       # 启动前设置数据库 root 密码
+      - MYSQL_ROOT_PASSWORD_FILE=/run/secrets/mysql_root_password
       - MARIADB_AUTO_UPGRADE=1
       - MARIADB_DISABLE_UPGRADE_BACKUP=1
     env_file:
       - db.env
 
   app:
-    image: registry.cn-hangzhou.aliyuncs.com/kodcloud/kodbox:loongarch64
+    networks:
+      - frontend
+      - backend
+    image: kodbox-local:hardened-loong64
+    build:
+      context: ..
+      dockerfile: Dockerfile.loong64
+    security_opt:
+      - no-new-privileges:true
     restart: always
     ports:
       - 80:80                     # 左边为宿主机端口，可以修改
@@ -25,6 +39,7 @@ services:
         soft: 51200
         hard: 51200
     environment:
+      - KODBOX_AUTO_UPDATE=0
       - MYSQL_HOST=db
       - REDIS_HOST=redis
     env_file:
@@ -34,5 +49,18 @@ services:
       - redis
 
   redis:
+    networks:
+      - backend
     image: lcr.loongnix.cn/library/redis:8.8.1-alpine
+    security_opt:
+      - no-new-privileges:true
     restart: always
+
+secrets:
+  mysql_root_password:
+    file: ./secrets/mysql_root_password
+
+networks:
+  frontend:
+  backend:
+    internal: true

@@ -1,8 +1,10 @@
 FROM php:8.5.12-fpm-alpine3.24
 
-# RUN sed -i 's/dl-cdn.alpinelinux.org/mirrors.aliyun.com/g' /etc/apk/repositories
+# Optional Alpine mirror root, including the /alpine path.
+ARG ALPINE_MIRROR=https://dl-cdn.alpinelinux.org/alpine
 # entrypoint.sh and dependencies
 RUN set -ex; \
+    sed -i "s|https://dl-cdn.alpinelinux.org/alpine|${ALPINE_MIRROR%/}|g" /etc/apk/repositories; \
     addgroup -g 101 -S nginx && \
     adduser  -S -D -H -u 101 -h /var/cache/nginx -s /sbin/nologin -G nginx nginx && \
     \
@@ -25,7 +27,7 @@ RUN set -ex; \
         p7zip \
         nginx \
         coreutils \
-        openjdk25 \
+        openjdk25-jre-headless \
         poppler-utils \
         # forward request and error logs to docker log collector
         && ln -sf /dev/stdout /var/log/nginx/access.log \
@@ -160,8 +162,13 @@ RUN { \
         -e "s/;listen.owner = www-data/listen.owner = nginx/g" \
         -e "s/;listen.group = www-data/listen.group = nginx/g" \
         -e "s/;listen = 127.0.0.1:9000/listen = \/var\/run\/php-fpm.sock/g" \
-        -e "s/^;clear_env = no$/clear_env = no/" \
+        -e "s/^;clear_env = no$/clear_env = yes/" \
         ${fpm_conf}
+
+# Keep security settings separate from entrypoint-managed runtime settings.
+COPY conf/php-fpm-security.conf /usr/local/etc/php-fpm.d/zz-security.conf
+COPY conf/php-security.ini /usr/local/etc/php/conf.d/zz-security.ini
+COPY conf/configure-imaginary.php /usr/local/bin/configure-imaginary.php
 
 VOLUME /var/www/html
 
