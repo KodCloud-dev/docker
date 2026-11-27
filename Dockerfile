@@ -1,4 +1,4 @@
-FROM php:8.5.12-fpm-alpine3.24
+FROM php:8.5-fpm-alpine3.24
 
 # Optional Alpine mirror root, including the /alpine path.
 ARG ALPINE_MIRROR=https://dl-cdn.alpinelinux.org/alpine

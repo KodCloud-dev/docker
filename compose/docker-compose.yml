@@ -22,7 +22,7 @@ services:
     networks:
       - frontend
       - backend
-    image: kodbox-local:hardened
+    image: kodcloud/kodbox:latest
     build:
       context: ..
       dockerfile: Dockerfile
