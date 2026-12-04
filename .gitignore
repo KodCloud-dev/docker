@@ -1,5 +1,7 @@
+.DS_Store
 compose/db/
 compose/db.env
+compose/redis.env
 compose/site
 compose/secrets/
 compose/.env

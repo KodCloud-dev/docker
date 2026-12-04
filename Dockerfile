@@ -7,6 +7,8 @@ RUN set -ex; \
     sed -i "s|https://dl-cdn.alpinelinux.org/alpine|${ALPINE_MIRROR%/}|g" /etc/apk/repositories; \
     addgroup -g 101 -S nginx && \
     adduser  -S -D -H -u 101 -h /var/cache/nginx -s /sbin/nologin -G nginx nginx && \
+    addgroup -S www && \
+    adduser -S -D -H -s /sbin/nologin -G www www && \
     \
     apk update && apk upgrade &&\
     apk add --no-cache \
@@ -32,6 +34,7 @@ RUN set -ex; \
         # forward request and error logs to docker log collector
         && ln -sf /dev/stdout /var/log/nginx/access.log \
         && ln -sf /dev/stderr /var/log/nginx/error.log \
+        && chown -R www:www /var/lib/nginx \
         && mkdir -p /run/nginx \
         && mkdir -p /var/log/supervisor && \
 	cp /usr/share/zoneinfo/Asia/Shanghai /etc/localtime && \
@@ -42,6 +45,7 @@ ADD conf/supervisord.conf /etc/supervisord.conf
 # Copy our nginx config
 RUN rm -Rf /etc/nginx/nginx.conf
 ADD conf/nginx.conf /etc/nginx/nginx.conf
+COPY conf/kodbox-site.conf /etc/nginx/
 
 # nginx site conf
 RUN mkdir -p /etc/nginx/sites-available/; \
@@ -118,7 +122,7 @@ RUN set -ex; \
         # mcrypt \
         # swoole \
     ; \
-    rm -r /tmp/pear; \    
+    rm -r /tmp/pear; \
     \
     runDeps="$( \
         scanelf --needed --nobanner --format '%n#p' --recursive /usr/local/lib/php/extensions \
@@ -130,7 +134,6 @@ RUN set -ex; \
     apk del --no-network .build-deps
 
 # tweak php-fpm config
-ENV fpm_conf=/usr/local/etc/php-fpm.d/www.conf
 ENV php_vars=/usr/local/etc/php/conf.d/docker-vars.ini
 RUN { \
         echo 'opcache.enable=1'; \
@@ -143,38 +146,24 @@ RUN { \
         echo 'opcache.jit_buffer_size=128M'; \
     } > "${PHP_INI_DIR}/conf.d/opcache-recommended.ini"; \
     \
-    echo "cgi.fix_pathinfo=1" > ${php_vars} &&\
+    echo "cgi.fix_pathinfo=0" > ${php_vars} &&\
     echo "upload_max_filesize = 512M"  >> ${php_vars} &&\
     echo "post_max_size = 512M"  >> ${php_vars} &&\
     echo "memory_limit = 512M"  >> ${php_vars} && \
     echo "max_execution_time = 3600"  >> ${php_vars} && \
-    echo "max_input_time = 3600"  >> ${php_vars} && \
-    sed -i \
-        -e "s/;catch_workers_output\s*=\s*yes/catch_workers_output = yes/g" \
-        -e "s/pm.max_children = */pm.max_children = 50/g" \
-        -e "s/pm.start_servers = */pm.start_servers = 10/g" \
-        -e "s/pm.min_spare_servers = */pm.min_spare_servers = 10/g" \
-        -e "s/pm.max_spare_servers = */pm.max_spare_servers = 30/g" \
-        -e "s/;pm.max_requests = 500/pm.max_requests = 500/g" \
-        -e "s/user = www-data/user = nginx/g" \
-        -e "s/group = www-data/group = nginx/g" \
-        -e "s/;listen.mode = 0660/listen.mode = 0666/g" \
-        -e "s/;listen.owner = www-data/listen.owner = nginx/g" \
-        -e "s/;listen.group = www-data/listen.group = nginx/g" \
-        -e "s/;listen = 127.0.0.1:9000/listen = \/var\/run\/php-fpm.sock/g" \
-        -e "s/^;clear_env = no$/clear_env = yes/" \
-        ${fpm_conf}
+    echo "max_input_time = 3600"  >> ${php_vars}
 
-# Keep security settings separate from entrypoint-managed runtime settings.
-COPY conf/php-fpm-security.conf /usr/local/etc/php-fpm.d/zz-security.conf
+COPY conf/php-fpm.conf /usr/local/etc/php-fpm.d/www.conf
 COPY conf/php-security.ini /usr/local/etc/php/conf.d/zz-security.ini
 COPY conf/configure-imaginary.php /usr/local/bin/configure-imaginary.php
+RUN printf '%s\n' 'include=/usr/local/etc/php-fpm.d/www.conf' > /usr/local/etc/php-fpm.conf \
+    && php-fpm -t && nginx -t
 
 VOLUME /var/www/html
 
 RUN set -ex; \
     curl -fsSL -o kodbox.zip \
-		"https://api.box.kodcloud.com/?app/version&download=server.link"; \ 
+		"https://api.box.kodcloud.com/?app/version&download=server.link"; \
     unzip kodbox.zip -d /usr/src/kodbox/; \
     curl -fsSL -o update.zip \
 		"https://api.box.kodcloud.com/?app/version&download=server.linkUpdate"; \

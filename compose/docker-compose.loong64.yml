@@ -31,7 +31,7 @@ services:
       - no-new-privileges:true
     restart: always
     ports:
-      - 80:80                     # 左边为宿主机端口，可以修改
+      - "${KODBOX_BIND_IP:-127.0.0.1}:${KODBOX_HTTP_PORT:-8000}:80"
     volumes:
       - "./site:/var/www/html"     # 站点持久化目录，可以修改
     ulimits:
@@ -44,6 +44,7 @@ services:
       - REDIS_HOST=redis
     env_file:
       - db.env
+      - redis.env
     depends_on:
       - db
       - redis
@@ -52,6 +53,9 @@ services:
     networks:
       - backend
     image: lcr.loongnix.cn/library/redis:8.8.1-alpine
+    env_file:
+      - redis.env
+    command: ["sh", "-ec", 'exec docker-entrypoint.sh redis-server --requirepass "$${REDIS_PASSWORD:-}"']
     security_opt:
       - no-new-privileges:true
     restart: always

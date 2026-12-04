@@ -28,48 +28,19 @@ docker run -d -p 80:80 -v /data:/var/www/html kodcloud/kodbox
 
 ```bash
 git clone https://github.com/KodCloud-dev/docker.git kodbox
-cd ./kodbox/compose/
-#需在db.env中设置数据库密码，还有yaml中的MYSQL_ROOT_PASSWORD
-docker-compose up -d
+cd kodbox/compose
+cp db.env.example db.env
+cp redis.env.example redis.env
+install -d -m 0700 secrets
 ```
 
-```yaml
-version: '3.5'
+在 `db.env` 中设置应用数据库密码，在 `redis.env` 中按需设置 Redis 密码，在 `secrets/mysql_root_password` 中保存 MariaDB root 密码，然后启动服务。已有部署继续使用当前凭据文件。
 
-services:
-  db:
-    image: mariadb:lts
-    command: --transaction-isolation=READ-COMMITTED
-    restart: always
-    volumes:
-      - "./db:/var/lib/mysql"       #./db是数据库持久化目录，可以修改
-    environment:
-      - MYSQL_ROOT_PASSWORD=
-      - MARIADB_AUTO_UPGRADE=1
-      - MARIADB_DISABLE_UPGRADE_BACKUP=1
-    env_file:
-      - db.env
-      
-  app:
-    image: kodcloud/kodbox
-    restart: always
-    ports:
-      - 80:80                       #左边80是使用端口，可以修改
-    volumes:
-      - "./site:/var/www/html"      #./site是站点目录位置，可以修改
-    environment:
-      - MYSQL_HOST=db
-      - REDIS_HOST=redis
-    env_file:
-      - db.env
-    depends_on:
-      - db
-      - redis
-
-  redis:
-    image: redis:alpine
-    restart: always
+```bash
+docker compose up -d --build
 ```
+
+应用默认通过宿主机的 `http://127.0.0.1:8000` 访问。公网访问和 Redis 认证配置见 [安全部署说明](SECURITY.md)。
 
 ## 通过环境变量自动配置
 
@@ -92,12 +63,11 @@ kodbox容器支持通过环境变量自动配置。您可以在首次运行时�
 **redis/memcached**:
 
 - `REDIS_HOST` redis地址.
-- `REDIS_PASSWORD` redis密码.
+- `REDIS_PASSWORD` 在 `compose/redis.env` 中设置，用于 Redis 的 `requirepass` 和 KodBox 首次自动安装。
 
 **uid/gid**:
 
-- `PUID`代表站点运行用户nginx的用户uid
-- `PGID`代表站点运行用户nginx的用户组gid
+- `PUID` 和 `PGID` 设置站点及 PHP-FPM 工作进程账户 `nginx` 的 UID 和 GID。Nginx 工作进程使用单独的 `www` 账户。
 
 **站点自动更新**:
 
@@ -115,6 +85,8 @@ environment:
 
 **PHP参数**
 
+同时设置以下四项才会覆盖默认的 PHP-FPM 进程池配置。
+
 - `FPM_MAX` php-fpm最大进程数, 默认50
 - `FPM_START` php-fpm初始进程数, 默认10
 - `FPM_MIN_SPARE` php-fpm最小空闲进程数, 默认10
@@ -128,9 +100,7 @@ environment:
 
 ### PHP 安全更新与站点权限
 
-镜像基于 `php:8.5.12-fpm-alpine3.24`，包含 CVE-2026-109618 和
-CVE-2026-109619 的修复。修改 Dockerfile 后需要重新构建并使用新镜像重建应用容器；
-仅重启旧容器或更新宿主机 PHP 不会生效。Compose 中的 `image` 也需要指向新构建的镜像。
+主架构使用 Dockerfile 中的 `php:8.5-fpm-alpine3.24`。应用 PHP 安全更新需要重新构建镜像并重建应用容器。Compose 使用本仓库的 Dockerfile 构建应用镜像。
 
 首次安装或镜像内的 kodbox 新版本覆盖站点后，入口脚本会在安装程序或升级后钩子运行前，
 将 `/var/www/html`（包含持久化站点文件）的所有者修复为 `nginx:nginx`，
@@ -155,19 +125,18 @@ docker run -d --name kodbox-loong64 -p 8080:80 \
 
 [`compose/docker-compose.loong64.yml`](compose/docker-compose.loong64.yml) 使用以下镜像：
 
-- 可道云：`registry.cn-hangzhou.aliyuncs.com/kodcloud/kodbox:loongarch64`
+- 可道云：从 `Dockerfile.loong64` 构建为 `kodbox-local:hardened-loong64`
 - MariaDB：`lcr.loongnix.cn/library/mariadb:13.1.1`
 - Redis：`lcr.loongnix.cn/library/redis:8.8.1-alpine`
 
-启动前设置示例中的 `MYSQL_ROOT_PASSWORD`，并在 `compose/db.env` 中配置
-`MYSQL_DATABASE`、`MYSQL_USER` 和 `MYSQL_PASSWORD`。在龙芯节点运行：
+启动前创建 `compose/secrets/mysql_root_password`，复制并配置 `compose/db.env`（`MYSQL_DATABASE`、`MYSQL_USER`、`MYSQL_PASSWORD`）和 `compose/redis.env`。在龙芯节点运行：
 
 ```bash
 cd compose
-docker compose -f docker-compose.loong64.yml up -d
+docker compose -f docker-compose.loong64.yml up -d --build
 ```
 
-默认访问 `http://节点IP`，数据库和站点分别持久化到 `compose/db` 和
+默认从宿主机访问 `http://127.0.0.1:8000`，数据库和站点分别持久化到 `compose/db` 和
 `compose/site`。应用容器的文件描述符软、硬限制均为 `51200`。
 
 ### 构建说明

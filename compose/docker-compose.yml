@@ -22,7 +22,7 @@ services:
     networks:
       - frontend
       - backend
-    image: kodcloud/kodbox:latest
+    image: kodbox-local:hardened
     build:
       context: ..
       dockerfile: Dockerfile
@@ -30,7 +30,7 @@ services:
       - no-new-privileges:true
     restart: always
     ports:
-      - 80:80                       #左边80是使用端口，可以修改
+      - "${KODBOX_BIND_IP:-127.0.0.1}:${KODBOX_HTTP_PORT:-8000}:80"
     volumes:
       - "./site:/var/www/html"      #./site是站点目录位置，可以修改
       - "./nginx/nginx.conf:/etc/nginx/nginx.conf:ro"
@@ -41,6 +41,7 @@ services:
       - REDIS_HOST=redis
     env_file:
       - db.env
+      - redis.env
     depends_on:
       - db
       - redis
@@ -68,6 +69,9 @@ services:
     networks:
       - backend
     image: redis:alpine
+    env_file:
+      - redis.env
+    command: ["sh", "-ec", 'exec docker-entrypoint.sh redis-server --requirepass "$${REDIS_PASSWORD:-}"']
     security_opt:
       - no-new-privileges:true
     restart: always

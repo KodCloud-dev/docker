@@ -101,7 +101,6 @@ if [ -n "${PUID+x}" ]; then
     deluser nginx
     addgroup -g ${PGID} nginx
     adduser -D -S -h /var/cache/nginx -s /sbin/nologin -G nginx -u ${PUID} nginx
-    chown -R nginx:nginx /var/lib/nginx/
 fi
 
 if [ -n "${FPM_MAX+x}" ] && [ -n "${FPM_START+x}" ] && [ -n "${FPM_MIN_SPARE+x}" ] && [ -n "${FPM_MAX_SPARE+x}" ]; then
@@ -131,20 +130,21 @@ if expr "$1" : "supervisord" 1>/dev/null || [ "${KODBOX_UPDATE:-0}" -eq 1 ]; the
             flock 9
         fi
 
-        installed_version="0.0.0"
-        if [ -f /var/www/html/config/version.php ]; then
-            # shellcheck disable=SC2016
-            installed_version="$(php -r 'require "/var/www/html/config/version.php"; echo KOD_VERSION . "." . KOD_VERSION_BUILD;')"
-        fi
-        # shellcheck disable=SC2016
-        image_version="$(php -r 'require "/usr/src/kodbox/config/version.php"; echo KOD_VERSION . "." . KOD_VERSION_BUILD;')"
-
         # A custom nginx root may serve an existing site in a mounted subdirectory.
         # Ignore our lock file when deciding whether this is an empty first install.
         if [ "${KODBOX_AUTO_UPDATE:-1}" = "0" ] && \
             [ -n "$(find /var/www/html -mindepth 1 -maxdepth 1 ! -name kodbox-init-sync.lock -print -quit)" ]; then
             echo "Keeping existing site (KODBOX_AUTO_UPDATE=0); skipping image initialization and upgrade."
-        elif version_greater "$image_version" "$installed_version"; then
+            exit 0
+        fi
+
+        installed_version="0.0.0"
+        if [ -f /var/www/html/config/version.php ]; then
+            installed_version="$(run_as "php -r 'require \"/var/www/html/config/version.php\"; echo KOD_VERSION . \".\" . KOD_VERSION_BUILD;'")"
+        fi
+        image_version="$(php -r 'require "/usr/src/kodbox/config/version.php"; echo KOD_VERSION . "." . KOD_VERSION_BUILD;')"
+
+        if version_greater "$image_version" "$installed_version"; then
             echo "Initializing Kodbox $image_version ..."
             if [ "$installed_version" != "0.0.0" ]; then
                 echo "Upgrading Kodbox from $installed_version ..."
@@ -201,8 +201,8 @@ if expr "$1" : "supervisord" 1>/dev/null || [ "${KODBOX_UPDATE:-0}" -eq 1 ]; the
                         waiting_for_connection $REDIS_HOST $REDIS_PORT
                     fi
 
-                    if [ -n "${REDIS_PASSWORD+x}" ]; then
-                        file_env REDIS_PASSWORD
+                    file_env REDIS_PASSWORD
+                    if [ -n "${REDIS_PASSWORD:-}" ]; then
                         install_options=$install_options' --redis-auth "$REDIS_PASSWORD"'
                     fi
 
@@ -246,7 +246,7 @@ if expr "$1" : "supervisord" 1>/dev/null || [ "${KODBOX_UPDATE:-0}" -eq 1 ]; the
             echo "Initializing finished"
         fi
 
-    ) 9> /var/www/html/kodbox-init-sync.lock
+    ) 9>> /var/www/html/kodbox-init-sync.lock
 
     if [ -n "${KODBOX_IMAGINARY_URL:-}" ]; then
         run_as "php /usr/local/bin/configure-imaginary.php"
